@@ -1,0 +1,28 @@
+# Build outputs & release bundles
+build/
+dist/
+target/
+*.class
+*.jar
+*.zip
+
+# Local portable runtimes & auto-downloaded dependencies
+runtime/
+
+# Isolated sandbox, user saves, configs, logs & caches
+sandbox/
+game/
+logs/
+.horizon-jvm-staging/
+.horizon-cache/
+
+# Never commit third-party mod jars, extracted mod files, or backups
+java-mods/*.jar
+Mod/
+backups/
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
