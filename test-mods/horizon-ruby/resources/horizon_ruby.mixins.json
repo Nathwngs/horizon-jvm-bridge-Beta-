@@ -1,0 +1,11 @@
+{
+  "required": true,
+  "package": "dev.horizonjvm.testmod.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "RubyDeathGuardMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

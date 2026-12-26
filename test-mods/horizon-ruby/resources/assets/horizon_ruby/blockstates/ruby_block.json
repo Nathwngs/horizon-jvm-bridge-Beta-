@@ -1,0 +1,5 @@
+{
+  "variants": {
+    "": { "model": "horizon_ruby:block/ruby_block" }
+  }
+}

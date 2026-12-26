@@ -1,0 +1,16 @@
+[package]
+name = "horizon_jvm_bridge"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+description = "Universal Horizon Native Mod hosting the embedded Java 25 JVM bridge for Fabric 26.3 mods"
+
+[lib]
+name = "horizon_jvm_bridge"
+path = "src/lib.rs"
+
+[dependencies]
+horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
+log = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

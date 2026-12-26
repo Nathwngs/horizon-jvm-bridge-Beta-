@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "horizon_ruby",
+  "version": "1.0.0",
+  "name": "Horizon Ruby Parity Test (Fabric 26.3)",
+  "description": "Authentic Fabric 26.3 mod compiled against real MC 26.3 for side-by-side parity testing.",
+  "authors": ["Horizon JVM Bridge"],
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "dev.horizonjvm.testmod.HorizonRubyMod"
+    ]
+  },
+  "mixins": [
+    "horizon_ruby.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
