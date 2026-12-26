@@ -1,5 +1,7 @@
-# Horizon JVM Bridge
+# Horizon JVM Bridge (Beta)
 
+> **Note:** This project is currently in **Beta** — expect rough edges and untested mods.
+>
 > **Language:** **English** | [ภาษาไทย](README.th.md)
 >
 > **License:** [GNU General Public License v3.0 (GPL-3.0)](LICENSE) — Free to fork, modify, and contribute. Any redistribution must remain open source under GPL-3.0.
@@ -39,7 +41,7 @@ The release package is **under 1 MB** (no separate `horizon-client.exe` needed) 
 
 ---
 
-## Current Status & Known Limitations (v0.1.0)
+## Current Status & Known Limitations (v0.1.0 — Individual Mods Only, No Modpacks)
 
 - **Supported:**
   - Blocks, items, DataComponents, `#c:*` convention tags, crafting recipes & Recipe Book unlocks
@@ -48,10 +50,10 @@ The release package is **under 1 MB** (no separate `horizon-client.exe` needed) 
 - **Known Limitations:**
   - **Custom 3D `BlockEntityRenderer` / `EntityRenderer`:** Mods that render custom OpenGL/Blaze3D geometry outside JSON block/item models are not fully rendered yet.
   - **NBT-preserving upgrade recipes on vanilla Crafting Table:** Crafting-table tier upgrades (e.g. upgrading a backpack) output a fresh item — empty items before upgrading (Smithing Table upgrades preserve components natively).
-  - **Large Modpacks:** Not targeted in v0.1.0 yet. Best suited for testing individual mods and contributing improvements.
+  - **Individual mods only (No Modpacks):** Large modpacks are not supported in v0.1.0 yet. Best suited for testing individual mods and helping develop the bridge further.
   - When **Official Horizon Launcher** updates to a new base build, close the launcher and re-run `Install-To-Horizon-Launcher.bat` once.
 
-### Verified Mods
+### Verified Mods (Currently 2 Main Mods Tested)
 - **NeoForge 26.4.1:** `Sophisticated Backpacks` + `Sophisticated Core` (all tiers, GUI + Magnet/Pickup/Stack/Infinity upgrades, tinted 3D placed blocks, crafting recipes & Recipe Book)
 - **Fabric (26.3 / 26.4.1):** `Waystones` + `Balm` + `Shogi` (warp GUI, scrolls, Survival costs, village/wild worldgen, crafting recipes & `#c:*` tags)
 
@@ -75,3 +77,4 @@ Repository layout:
 ```
 
 Issues, Pull Requests, and mod compatibility test reports are very welcome!
+I'm developing this solo and don't have enough time to test every mod myself, so I'm opening it up for everyone to try out and contribute. I will definitely keep updating it regularly — thank you!
