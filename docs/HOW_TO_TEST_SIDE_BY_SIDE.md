@@ -1,105 +1,87 @@
-# คู่มือทดลองใช้งานและทดสอบเทียบ Minecraft 26.3 แท้ vs Horizon (JVM Bridge)
+# Developer & Side-by-Side Testing Guide (Minecraft 26.4.1 vs Horizon JVM Bridge)
 
-เอกสารนี้สอนการใช้งานระบบสะพาน **Hollowed-Out Real MC 26.3 + Embedded JVM + `horizon-mod-jvm`** ตั้งแต่การคอมไพล์ การรันทดสอบใน Sandbox แยก (ไม่แตะเซฟจริงของคุณ) ไปจนถึงการทดสอบเทียบพฤติกรรมกับ Minecraft 26.3 แท้ทีละขั้น
+> **Language:** **English** | [ภาษาไทย](HOW_TO_TEST_SIDE_BY_SIDE.th.md)
+
+This guide explains how to build the Java bridge from source, test **Fabric or NeoForge 26.4.1** mods in **Official Horizon Launcher**, and inspect diagnostic harvest reports when debugging new mods.
 
 ---
 
-## 1. โครงสร้างโฟลเดอร์ที่ต้องรู้จัก
+## 1. Repository Layout
 
 ```text
-<workspace>\
-├── horizon-main\                         <-- โค้ดเกม Horizon (Rust)
-│   ├── crates\horizon-mod-jvm\           <-- สะพานฝั่ง Rust (ฝัง JDK 25 jvm.dll + JNI + Hooks)
-│   └── target\fast\horizon-client.exe    <-- ตัวเกมที่ build ด้วย --features jvm-bridge
-│
-└── horizon-jvm-bridge\                   <-- โฟลเดอร์งานสะพานฝั่ง Java & สคริปต์
-    ├── bridge-core\                      <-- แกน Java 25 (ClassFile BytecodeTransformer, HollowClassLoader, MixinEngine)
-    ├── adapter-fabric\                   <-- Fabric 26.3 Adapter + AutoContentHarvester (สมองดึงบล็อก/ไอเท็ม/โมเดล)
-    ├── test-mods\horizon-ruby\           <-- ซอร์สโค้ดมอดทดสอบ Fabric 26.3 แท้
-    ├── build\                            <-- ไฟล์ .jar ของสะพานที่คอมไพล์แล้ว
-    │   ├── horizon-bridge-core.jar
-    │   └── horizon-adapter-fabric.jar
-    ├── sandbox\                          <-- พื้นที่ทดลองแยก (ไม่ยุ่งกับ %APPDATA%\horizon จริง!)
-    │   ├── java-mods\                    <-- วางมอด Fabric 26.3 (.jar) ที่จะลองรันที่นี่
-    │   └── horizon-home\                 <-- เซฟ/คอนฟิก/log ของการทดลอง
-    ├── scripts\
-    │   ├── build-java.ps1                <-- คอมไพล์ฝั่ง Java 25 (ใช้เวลา ~3 วินาที)
-    │   ├── test-parity-java.ps1          <-- ทดสอบฝั่ง Java เดี่ยวๆ โดยไม่ต้องเปิดเกม
-    │   └── run-horizon-sandbox.ps1       <-- เปิด Horizon พร้อม JVM Bridge ใน Sandbox
-    └── backups\                          <-- ไฟล์ต้นฉบับของ Horizon ก่อนแก้ไข (สำรองไว้ย้อนกลับได้)
+horizon-jvm-bridge\
+├── bridge-core\                      <-- Java 25 core (HollowClassLoader, BytecodeTransformer, MixinEngine, HarvestCli)
+├── adapter-fabric\                   <-- Fabric 26.4.1 adapter + AutoContentHarvester + HollowClientRuntime + Virtual GUI
+├── adapter-neoforge\                 <-- NeoForge 26.4.1 adapter (@Mod, RegisterEvent, ModConfig, NeoForge.EVENT_BUS)
+├── native-mod\horizon_jvm_bridge\    <-- Official Horizon Native Mod plugin (Rust + JNI + Horizon mod_api hooks)
+├── test-mods\horizon-ruby\           <-- Sample Fabric test mod source
+├── docs\                             <-- Architecture & testing guides (EN / TH)
+├── scripts\
+│   ├── build-java.ps1                <-- Compile Java 25 bridge jars (~3s)
+│   ├── install-to-horizon-launcher.ps1 <-- One-time install + `horizon-launcher.exe native-build`
+│   ├── sync-java-mods.ps1            <-- Dependency check + headless HarvestCli `.hmod` packer (~10s)
+│   ├── package-release.ps1           <-- Build clean GPL-3.0 release `.zip` in `dist\`
+│   └── test-parity-java.ps1          <-- Quick headless Java-side diagnostic test
+├── Install-To-Horizon-Launcher.bat   <-- One-click installer wrapper
+└── Sync-Java-Mods.bat                <-- One-click mod sync wrapper
 ```
 
 ---
 
-## 2. คำสั่งหลักที่ใช้ประจำ
+## 2. Common Developer Commands
 
-### ก) แก้โค้ดฝั่ง Java แล้ว Build ใหม่ (~3 วินาที)
+### A) Build Java 25 Bridge Jars (~3 seconds)
+Requires **JDK 25** and a local official **Minecraft 26.4.1** installation (plus local NeoForge 26.4.1 if building `adapter-neoforge`):
 ```powershell
-& '<workspace>\horizon-jvm-bridge\scripts\build-java.ps1'
+.\scripts\build-java.ps1
+```
+Outputs into `build\`:
+- `build\horizon-bridge-core.jar`
+- `build\horizon-adapter-fabric.jar`
+- `build\horizon-adapter-neoforge.jar` (when local NeoForge 26.4.1 runtime is found)
+
+### B) Install / Rebuild Rust Native Mod in Official Horizon Launcher (One-Time, ~60–90s)
+Run after modifying any Rust file in `native-mod\horizon_jvm_bridge\src\` or after Horizon Launcher updates:
+```powershell
+# Close Official Horizon Launcher & game first!
+.\Install-To-Horizon-Launcher.bat
 ```
 
-### ข) ทดสอบ Rust ↔ Embedded JVM แบบเร็ว (~6 วินาที ไม่ต้องเปิดหน้าต่างเกม)
+### C) Sync Java Changes or Mod Changes (~10 seconds, No Rust Rebuild)
+Run after rebuilding Java (`build-java.ps1`) or adding/removing `.jar` mods in `<Instance>\java-mods\`:
 ```powershell
-$env:HORIZON_GAME_BUILD_ID = 'local-jvm-bridge'
-Set-Location '<workspace>\horizon-main'
-cargo test -p horizon-mod-jvm -- --nocapture
+.\Sync-Java-Mods.bat
 ```
 
-### ค) Build ตัวเกม Horizon (ทำเฉพาะตอนแก้ฝั่ง Rust)
+### D) Package a Clean End-User Release ZIP (`dist\`)
 ```powershell
-$env:HORIZON_GAME_BUILD_ID = 'local-jvm-bridge'
-Set-Location '<workspace>\horizon-main'
-cargo build --profile fast -p horizon-game --features jvm-bridge
-```
-
-### ง) เปิดเกม Horizon จริงใน Sandbox (ไม่ยุ่งกับเซฟเดิมของคุณ)
-```powershell
-# เปิดแบบเห็นหน้าต่างเกมเต็ม (ข้ามขั้น build ถ้าเพิ่ง build ไปแล้ว)
-& '<workspace>\horizon-jvm-bridge\scripts\run-horizon-sandbox.ps1' -SkipBuild
-
-# หรือรันทดสอบอัตโนมัติแบบไม่แย่งหน้าจอ (--offscreen)
-& '<workspace>\horizon-jvm-bridge\scripts\run-horizon-sandbox.ps1' -SkipBuild -Offscreen
+.\scripts\package-release.ps1 -Mode NativeMod -Version 0.1.0
 ```
 
 ---
 
-## 3. การทดลองเทียบ side-by-side: Minecraft 26.3 แท้ vs Horizon
+## 3. Side-by-Side Testing: Vanilla Modded MC 26.4.1 vs Official Horizon Launcher
 
-ใช้มอดเดียวกันเป๊ะคือ:
-`<workspace>\horizon-jvm-bridge\sandbox\java-mods\horizon_ruby_test.jar`
-
-### ขั้นตอนเตรียมฝั่ง Minecraft แท้
-1. ติดตั้ง **Fabric Loader สำหรับ Minecraft 26.3** และวาง **Fabric API 26.3** ในโฟลเดอร์ `mods/` ของโปรไฟล์ Fabric 26.3
-2. ก็อปปี้ `horizon_ruby_test.jar` ไปวางในโฟลเดอร์ `mods/` ของโปรไฟล์ Fabric 26.3
-3. เปิดเกมและสร้างโลก Creative
-
-### ขั้นตอนเปิดฝั่ง Horizon (JVM Bridge)
-1. รันสคริปต์:
-   ```powershell
-   & '<workspace>\horizon-jvm-bridge\scripts\run-horizon-sandbox.ps1' -SkipBuild
-   ```
-2. Horizon จะบูต Embedded JDK 25, อ่าน `horizon_ruby_test.jar`, ใช้ `AutoContentHarvester` สร้างแพ็กเกจ Horizon 0.2 อัตโนมัติ, โหลดโมเดล/เท็กซ์เจอร์เข้า `wgpu` และเปิดโลก Creative `BridgeParityTest`
-
-### เช็กลิสต์ 5 อย่างที่ลองทดสอบเทียบกันในเกมทั้ง 2 หน้าต่าง
-
-| # | สิ่งที่ลองทำในเกม | ผลที่ควรเห็นเหมือนกันทั้ง Minecraft แท้ และ Horizon |
-|---|---|---|
-| **1** | พิมพ์ `/give @s horizon_ruby:ruby_block` และ `/give @s horizon_ruby:ruby_wand` | ได้บล็อกสีแดงทับทิมและไม้กายสิทธิ์ทับทิม โมเดลและเท็กซ์เจอร์โหลดจาก `.jar` เองอัตโนมัติ (`ruby_wand` stack สูงสุด 1 ชิ้น และชื่อสีฟ้า `RARE`) |
-| **2** | วาง `horizon_ruby:ruby_block` ในที่มืด แล้วลองทุบ | บล็อกเปล่งแสงระดับ 7 (Auto-extracted จาก `lightLevel(s -> 7)`), แข็งระดับ 5.0 (`strength(5.0f, 6.0f)`), และตอนทุบขึ้นข้อความ `[HorizonRuby] Breaking ruby_block at ...` |
-| **3** | วาง `minecraft:stone` แล้ว **คลิกขวา** ที่บล็อกหินนั้น | หินถูกเปลี่ยนเป็น `horizon_ruby:ruby_block` ทันที (`world.setBlock` ข้าม JNI กลับเข้า Rust!) พร้อมข้อความ `[HorizonRuby] Transmuted stone -> ruby_block ... (uses=1)` และเลข `uses` เพิ่มขึ้นเรื่อยๆ (ทดสอบ Fabric `AttachmentTarget` บน `ServerPlayer`) |
-| **4** | พิมพ์แชทธรรมดา `hello` เทียบกับพิมพ์ `!ruby test` | `hello` ขึ้นแชทปกติ ส่วน `!ruby test` ถูกยกเลิกไม่ให้ขึ้นแชทสาธารณะ และมีข้อความตอบกลับ `[HorizonRuby] Magic ruby reply for: !ruby test` |
-| **5** | เปิดดูไฟล์ log ที่ `sandbox\horizon-home\logs\latest.log` | เห็นบรรทัด `Horizon JVM Bridge active: 1 Java mod(s) ["horizon_ruby@1.0.0"], 1 block(s), 2 item(s), 1 routed mixin(s)` และเห็น `RubyDeathGuardMixin -> living_death` |
+1. **Reference side (Minecraft 26.4.1):**
+   - Create a Fabric 26.4.1 or NeoForge 26.4.1 profile in Official Minecraft / CurseForge Launcher and place the target `.jar` mod(s) in its `mods\` folder.
+2. **Horizon side (Horizon JVM Bridge):**
+   - Place the **exact same** `.jar` mod(s) in `<HorizonInstance>\java-mods\` (e.g. `%APPDATA%\horizon\java-mods\`).
+   - Run `Sync-Java-Mods.bat` once (~10 seconds).
+   - Launch from **Official Horizon Launcher** and click **PLAY**.
+3. **Compare behavior side-by-side:**
+   - **Creative / Items / Blocks:** Check item icons, 3D block placement models & tint colors, block hardness/light, and `DataComponents`.
+   - **Crafting & Recipe Book:** Open a Crafting Table / Smithing Table or run `/recipe give @s *` to verify mod recipes and `#c:*` tags.
+   - **GUIs & Menus:** Right-click mod blocks/items to verify Virtual `HorizonGuiGraphics` rendering, slot transfers, upgrades, buttons, and search boxes.
+   - **World Events & Commands:** Test item pickups, XP orbs, `inventoryTick`, worldgen structures, and mod Brigadier slash commands.
 
 ---
 
-## 4. วิธีลองเอามอด Fabric 26.3 จริงตัวอื่นมาทดสอบกับ “สมอง” ของเรา
-1. เอาไฟล์ `.jar` ของมอด Fabric 26.3 ไปวางใน `horizon-jvm-bridge\sandbox\java-mods\`
-2. รันทดสอบเร็วฝั่ง Java ก่อนเพื่อดู Diagnostic Report:
-   ```powershell
-   & '<workspace>\horizon-jvm-bridge\scripts\test-parity-java.ps1'
-   ```
-3. อ่านผล `=== HARVEST SUMMARY ===`:
-   - `loaded_mods`: มอดไหนบูตผ่าน
-   - `failed_mods`: ถ้ามอดพัง จะบอกชื่อคลาส/เมธอดของ Fabric API หรือ MC 26.3 ที่ยังขาดชัดเจน
-   - `blocks` / `items` / `block_entities` / `menus`: สิ่งที่สมองดึงออกมาได้อัตโนมัติ
-   - `routed_mixins` vs `unmapped_mixins`: Mixin ตัวไหนโยงเข้า Horizon Hook แล้ว และตัวไหนยังต้องเพิ่มการรองรับ
+## 4. Debugging a New Mod Quickly
+
+1. Put the mod `.jar` (and its required library dependencies) into `<Instance>\java-mods\`.
+2. Run `Sync-Java-Mods.bat` and inspect the console output:
+   - `[DEPENDENCY CHECK]` reports missing dependencies, loader mismatches, or wrong Minecraft version before booting.
+   - `[AutoContentHarvester]` logs how many blocks, items, block entities, menus, components, models, and recipes were harvested.
+   - `[MixinRouter]` reports which mixins routed cleanly to Horizon hooks vs `[unmapped]` deep bytecode injections.
+3. For in-game runtime logs, inspect `<Instance>\logs\horizon-jvm-bridge.log` (and Horizon's latest game log).
+4. If you hit a missing MC/Fabric/NeoForge bridge hook or crash stack trace, please open a GitHub Issue with the mod name, version, loader (Fabric/NeoForge), and the relevant lines from `horizon-jvm-bridge.log`!
